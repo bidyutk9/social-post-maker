@@ -1,0 +1,252 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="Create beautiful Facebook posts, Instagram designs and YouTube thumbnails with Social Media Post Maker by bidyutscreations.">
+
+  <title>Social Media Post Maker | bidyutscreations</title>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">B</div>
+      <div>
+        <h1>Social Media Post Maker</h1>
+        <p>by bidyutscreations</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <select id="language" aria-label="Select language">
+        <option value="en">English</option>
+        <option value="hi">हिन्दी</option>
+        <option value="as">অসমীয়া</option>
+      </select>
+
+      <button id="themeToggle" class="icon-btn" title="Toggle theme">🌙</button>
+    </div>
+  </header>
+
+  <main class="app-container">
+
+    <section class="toolbar">
+      <div class="toolbar-title">
+        <h2>Design Studio</h2>
+        <p>Create your next social media design</p>
+      </div>
+
+      <div class="toolbar-actions">
+        <button id="undoBtn" class="secondary-btn" title="Undo">↶ Undo</button>
+        <button id="redoBtn" class="secondary-btn" title="Redo">↷ Redo</button>
+        <button id="downloadBtn" class="primary-btn">⬇ Download</button>
+      </div>
+    </section>
+
+    <section class="workspace">
+
+      <!-- LEFT SIDEBAR -->
+      <aside class="sidebar">
+
+        <div class="panel-section">
+          <h3>Canvas Size</h3>
+
+          <label for="formatSelect">Social Media Format</label>
+
+          <select id="formatSelect" class="full-input">
+            <option value="facebook">Facebook Post (1080 × 1080)</option>
+            <option value="portrait">Portrait Post (1080 × 1350)</option>
+            <option value="story">Instagram Story (1080 × 1920)</option>
+            <option value="youtube">YouTube Thumbnail (1280 × 720)</option>
+            <option value="landscape">Landscape Post (1200 × 630)</option>
+            <option value="custom">Custom Size</option>
+          </select>
+
+          <div id="customSize" class="custom-size hidden">
+            <div>
+              <label for="canvasWidth">Width</label>
+              <input type="number" id="canvasWidth" value="1080" min="100" max="4000">
+            </div>
+            <div>
+              <label for="canvasHeight">Height</label>
+              <input type="number" id="canvasHeight" value="1080" min="100" max="4000">
+            </div>
+            <button id="applySize" class="secondary-btn full-btn">Apply Size</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3>Templates</h3>
+
+          <div class="template-grid">
+            <button class="template-card" data-template="business">
+              <span class="template-preview business-preview">SALE</span>
+              <span>Business</span>
+            </button>
+
+            <button class="template-card" data-template="quote">
+              <span class="template-preview quote-preview">“Quote”</span>
+              <span>Quotes</span>
+            </button>
+
+            <button class="template-card" data-template="birthday">
+              <span class="template-preview birthday-preview">HBD!</span>
+              <span>Birthday</span>
+            </button>
+
+            <button class="template-card" data-template="minimal">
+              <span class="template-preview minimal-preview">Hello</span>
+              <span>Minimal</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3>Add Elements</h3>
+
+          <button id="addTextBtn" class="tool-btn">＋ Add Text</button>
+
+          <label class="tool-btn upload-btn">
+            ＋ Upload Image
+            <input type="file" id="imageUpload" accept="image/*" hidden>
+          </label>
+
+          <button id="addRectBtn" class="tool-btn">▰ Add Rectangle</button>
+          <button id="addCircleBtn" class="tool-btn">● Add Circle</button>
+        </div>
+
+        <div class="panel-section">
+          <h3>Background</h3>
+
+          <label for="backgroundColor">Background Colour</label>
+          <input type="color" id="backgroundColor" value="#ffffff" class="color-input">
+
+          <label for="backgroundGradient">Gradient Presets</label>
+          <select id="backgroundGradient" class="full-input">
+            <option value="">No Gradient</option>
+            <option value="sunset">Sunset</option>
+            <option value="ocean">Ocean</option>
+            <option value="purple">Purple Dream</option>
+            <option value="forest">Forest</option>
+          </select>
+        </div>
+
+      </aside>
+
+      <!-- CENTER CANVAS -->
+      <section class="canvas-area">
+
+        <div class="canvas-heading">
+          <span>Design Preview</span>
+          <span id="canvasDimensions">1080 × 1080</span>
+        </div>
+
+        <div class="canvas-viewport">
+          <div id="canvasWrapper">
+            <div id="designCanvas" aria-label="Editable design canvas">
+              <div id="canvasPlaceholder">
+                <span>✦</span>
+                <h3>Your design starts here</h3>
+                <p>Add text, images or choose a template.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-footer">
+          <button id="zoomOut">−</button>
+          <span id="zoomLevel">100%</span>
+          <button id="zoomIn">＋</button>
+          <button id="resetZoom">Fit</button>
+        </div>
+
+      </section>
+
+      <!-- RIGHT EDITOR PANEL -->
+      <aside class="editor-panel">
+
+        <div class="panel-section">
+          <h3>Element Properties</h3>
+          <p class="helper-text">Select an element on the canvas to edit it.</p>
+
+          <div id="noSelection">
+            <div class="empty-icon">✏️</div>
+            <p>No element selected</p>
+          </div>
+
+          <div id="elementControls" class="hidden">
+
+            <label for="elementText">Text Content</label>
+            <textarea id="elementText" rows="3"></textarea>
+
+            <label for="fontFamily">Font Family</label>
+            <select id="fontFamily" class="full-input">
+              <option value="Arial">Arial</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Verdana">Verdana</option>
+              <option value="Impact">Impact</option>
+              <option value="Tahoma">Tahoma</option>
+              <option value="sans-serif">Sans Serif</option>
+            </select>
+
+            <label for="fontSize">Font Size</label>
+            <input type="number" id="fontSize" min="8" max="300" value="48">
+
+            <label for="textColor">Text / Element Colour</label>
+            <input type="color" id="textColor" value="#111111" class="color-input">
+
+            <label for="elementBackground">Element Background</label>
+            <input type="color" id="elementBackground" value="#ffffff" class="color-input">
+
+            <label for="textAlign">Text Alignment</label>
+            <select id="textAlign" class="full-input">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+
+            <label for="elementOpacity">Opacity</label>
+            <input type="range" id="elementOpacity" min="0" max="100" value="100">
+
+            <div class="property-buttons">
+              <button id="duplicateBtn" class="secondary-btn">Duplicate</button>
+              <button id="deleteBtn" class="danger-btn">Delete</button>
+            </div>
+
+            <div class="layer-controls">
+              <button id="bringForward" class="secondary-btn">Bring Forward</button>
+              <button id="sendBackward" class="secondary-btn">Send Backward</button>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3>Design Layers</h3>
+          <div id="layersList">
+            <p class="helper-text">Your design layers will appear here.</p>
+          </div>
+        </div>
+
+      </aside>
+
+    </section>
+
+    <footer class="app-footer">
+      <p>Made with creativity by <strong>bidyutscreations</strong></p>
+      <p>© 2026 bidyutscreations. All Rights Reserved.</p>
+    </footer>
+
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="script.js"></script>
+
+</body>
+</html>
