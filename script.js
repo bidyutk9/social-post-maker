@@ -3,1115 +3,1055 @@
    SOCIAL MEDIA POST MAKER
    Created by Bidyut
    bidyutscreations
-   Copyright 2026
 ========================================= */
 
-(() => {
-  "use strict";
+const canvas = document.getElementById("designCanvas");
+const canvasWrapper = document.getElementById("canvasWrapper");
+const placeholder = document.getElementById("canvasPlaceholder");
 
-  const $ = (id) => document.getElementById(id);
+const elementsPanel = document.getElementById("elementControls");
+const noSelection = document.getElementById("noSelection");
+const layersList = document.getElementById("layersList");
 
-  const canvas = $("designCanvas");
-  const wrapper = $("canvasWrapper");
+const $ = (id) => document.getElementById(id);
 
-  if (!canvas || !wrapper) {
-    console.error("Canvas elements not found.");
+let selectedElement = null;
+let elements = [];
+let elementCounter = 0;
+
+let canvasWidth = 1080;
+let canvasHeight = 1080;
+let displayScale = 0.5;
+let zoom = 1;
+
+let undoStack = [];
+let redoStack = [];
+
+let dragData = null;
+let historyTimer = null;
+
+/* =========================================
+   CANVAS SIZE AND DISPLAY
+========================================= */
+
+function updateCanvasSize() {
+  const maxDisplay = 540;
+
+  displayScale = Math.min(
+    maxDisplay / canvasWidth,
+    maxDisplay / canvasHeight
+  );
+
+  const displayWidth = canvasWidth * displayScale;
+  const displayHeight = canvasHeight * displayScale;
+
+  canvas.style.width = displayWidth + "px";
+  canvas.style.height = displayHeight + "px";
+
+  canvasWrapper.style.width = displayWidth + "px";
+  canvasWrapper.style.height = displayHeight + "px";
+
+  $("canvasDimensions").textContent =
+    `${canvasWidth} × ${canvasHeight} px`;
+
+  updateZoom();
+}
+
+function updateZoom() {
+  canvas.style.transform = `scale(${zoom})`;
+  $("zoomLevel").textContent = Math.round(zoom * 100) + "%";
+}
+
+/* =========================================
+   HISTORY: UNDO AND REDO
+========================================= */
+
+function getSnapshot() {
+  return {
+    canvasWidth,
+    canvasHeight,
+    background: canvas.style.background,
+    backgroundColor: canvas.style.backgroundColor,
+    elements: elements.map(element => ({
+      id: element.id,
+      type: element.type,
+      text: element.textContent,
+      style: element.getAttribute("style"),
+      src: element.dataset.src || "",
+      shape: element.dataset.shape || ""
+    }))
+  };
+}
+
+function saveHistory() {
+  const snapshot = JSON.stringify(getSnapshot());
+
+  if (undoStack[undoStack.length - 1] === snapshot) return;
+
+  undoStack.push(snapshot);
+
+  if (undoStack.length > 50) {
+    undoStack.shift();
+  }
+
+  redoStack = [];
+}
+
+function restoreSnapshot(snapshotString) {
+  const snapshot = JSON.parse(snapshotString);
+
+  canvasWidth = snapshot.canvasWidth;
+  canvasHeight = snapshot.canvasHeight;
+
+  canvas.style.background = snapshot.background || "";
+  canvas.style.backgroundColor = snapshot.backgroundColor || "";
+
+  elements.forEach(element => element.remove());
+  elements = [];
+  selectedElement = null;
+
+  snapshot.elements.forEach(item => {
+    const element = document.createElement("div");
+
+    element.id = item.id;
+    element.className = "design-element";
+    element.dataset.type = item.type;
+    element.dataset.shape = item.shape || "";
+    element.dataset.src = item.src || "";
+
+    if (item.style) {
+      element.setAttribute("style", item.style);
+    }
+
+    if (item.type === "image") {
+      const image = document.createElement("img");
+      image.src = item.src;
+      image.alt = "Uploaded design image";
+      image.className = "design-image";
+      image.draggable = false;
+      image.style.width = "100%";
+      image.style.height = "100%";
+      image.style.display = "block";
+      element.appendChild(image);
+    } else {
+      element.textContent = item.text;
+    }
+
+    canvas.appendChild(element);
+    elements.push(element);
+    attachElementEvents(element);
+  });
+
+  updateCanvasSize();
+  updatePlaceholder();
+  updateLayers();
+  updateProperties();
+}
+
+function undo() {
+  if (undoStack.length <= 1) return;
+
+  redoStack.push(undoStack.pop());
+
+  restoreSnapshot(undoStack[undoStack.length - 1]);
+}
+
+function redo() {
+  if (!redoStack.length) return;
+
+  const snapshot = redoStack.pop();
+  undoStack.push(snapshot);
+
+  restoreSnapshot(snapshot);
+}
+
+$("undoBtn").addEventListener("click", undo);
+$("redoBtn").addEventListener("click", redo);
+
+/* =========================================
+   PLACEHOLDER
+========================================= */
+
+function updatePlaceholder() {
+  placeholder.style.display =
+    elements.length === 0 ? "flex" : "none";
+}
+
+/* =========================================
+   CREATE TEXT
+========================================= */
+
+function addText(text = "Your text here", options = {}) {
+  const element = document.createElement("div");
+
+  elementCounter++;
+
+  element.id = "element-" + elementCounter;
+  element.className = "design-element design-text";
+  element.dataset.type = "text";
+
+  element.textContent = text;
+
+  element.style.left = (options.x ?? canvas.clientWidth * 0.15) + "px";
+  element.style.top = (options.y ?? canvas.clientHeight * 0.4) + "px";
+
+  element.style.width = (options.width ?? canvas.clientWidth * 0.7) + "px";
+  element.style.minHeight = "30px";
+
+  element.style.fontFamily = options.font || "Arial";
+  element.style.fontSize = (options.size ?? 28) + "px";
+  element.style.fontWeight = options.weight || "700";
+  element.style.color = options.color || "#222222";
+  element.style.textAlign = options.align || "center";
+  element.style.backgroundColor = options.background || "transparent";
+  element.style.opacity = options.opacity ?? "1";
+  element.style.padding = options.padding || "5px";
+  element.style.zIndex = options.zIndex || elements.length + 1;
+
+  canvas.appendChild(element);
+  elements.push(element);
+
+  attachElementEvents(element);
+  selectElement(element);
+
+  updatePlaceholder();
+  updateLayers();
+
+  saveHistory();
+
+  return element;
+}
+
+$("addTextBtn").addEventListener("click", () => {
+  addText("Your text here");
+});
+
+$("placeholderAddText").addEventListener("click", () => {
+  addText("Your text here");
+});
+
+/* =========================================
+   CREATE SHAPES
+========================================= */
+
+function addShape(shape) {
+  const element = document.createElement("div");
+
+  elementCounter++;
+
+  element.id = "element-" + elementCounter;
+  element.className = "design-element design-shape";
+  element.dataset.type = "shape";
+  element.dataset.shape = shape;
+
+  const size = Math.min(
+    130,
+    canvas.clientWidth * 0.28
+  );
+
+  element.style.width = size + "px";
+  element.style.height = size + "px";
+  element.style.left = (canvas.clientWidth - size) / 2 + "px";
+  element.style.top = (canvas.clientHeight - size) / 2 + "px";
+  element.style.backgroundColor = "#6957e8";
+  element.style.opacity = "1";
+  element.style.zIndex = elements.length + 1;
+
+  if (shape === "circle") {
+    element.style.borderRadius = "50%";
+  } else {
+    element.style.borderRadius = "5px";
+  }
+
+  canvas.appendChild(element);
+  elements.push(element);
+
+  attachElementEvents(element);
+  selectElement(element);
+
+  updatePlaceholder();
+  updateLayers();
+  saveHistory();
+}
+
+$("addRectBtn").addEventListener("click", () => addShape("rectangle"));
+$("addCircleBtn").addEventListener("click", () => addShape("circle"));
+
+/* =========================================
+   UPLOAD IMAGE
+========================================= */
+
+$("imageUpload").addEventListener("change", function(event) {
+  const file = event.target.files[0];
+
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    alert("Please select an image file.");
+    this.value = "";
     return;
   }
 
-  const state = {
-    selected: null,
-    zoom: 1,
-    history: [],
-    historyIndex: -1,
-    restoring: false,
-    counter: 0,
-    language: "en"
-  };
+  const reader = new FileReader();
 
-  const el = {
-    format: $("formatSelect"),
-    custom: $("customSize"),
-    width: $("canvasWidth"),
-    height: $("canvasHeight"),
-    applySize: $("applySize"),
-    dimensions: $("canvasDimensions"),
+  reader.onload = function(e) {
+    const image = new Image();
 
-    addText: $("addTextBtn"),
-    addRect: $("addRectBtn"),
-    addCircle: $("addCircleBtn"),
-    imageUpload: $("imageUpload"),
+    image.onload = function() {
+      const element = document.createElement("div");
 
-    background: $("backgroundColor"),
-    gradient: $("backgroundGradient"),
+      elementCounter++;
 
-    undo: $("undoBtn"),
-    redo: $("redoBtn"),
-    download: $("downloadBtn"),
+      element.id = "element-" + elementCounter;
+      element.className = "design-element";
+      element.dataset.type = "image";
+      element.dataset.src = e.target.result;
 
-    zoomIn: $("zoomIn"),
-    zoomOut: $("zoomOut"),
-    zoomReset: $("resetZoom"),
-    zoomLevel: $("zoomLevel"),
+      const maxWidth = canvas.clientWidth * 0.65;
+      const maxHeight = canvas.clientHeight * 0.65;
 
-    noSelection: $("noSelection"),
-    controls: $("elementControls"),
-    text: $("elementText"),
-    font: $("fontFamily"),
-    fontSize: $("fontSize"),
-    color: $("textColor"),
-    elementBackground: $("elementBackground"),
-    alignment: $("textAlign"),
-    opacity: $("elementOpacity"),
-
-    duplicate: $("duplicateBtn"),
-    delete: $("deleteBtn"),
-    forward: $("bringForward"),
-    backward: $("sendBackward"),
-
-    layers: $("layersList"),
-    language: $("language"),
-    theme: $("themeToggle")
-  };
-
-  const presets = {
-    facebook: [1080, 1080],
-    portrait: [1080, 1350],
-    story: [1080, 1920],
-    youtube: [1280, 720],
-    landscape: [1200, 630]
-  };
-
-  const gradients = {
-    sunset: "linear-gradient(135deg, #ff512f, #f09819)",
-    ocean: "linear-gradient(135deg, #2193b0, #6dd5ed)",
-    purple: "linear-gradient(135deg, #7f00ff, #e100ff)",
-    forest: "linear-gradient(135deg, #134e5e, #71b280)"
-  };
-
-  const translations = {
-    en: {
-      noLayers: "Your design layers will appear here.",
-      noSelection: "No element selected",
-      placeholder: "Your design starts here",
-      helper: "Add text, images or choose a template."
-    },
-    hi: {
-      noLayers: "आपकी डिज़ाइन लेयर्स यहां दिखाई देंगी।",
-      noSelection: "कोई एलिमेंट चयनित नहीं है",
-      placeholder: "आपका डिज़ाइन यहां शुरू होता है",
-      helper: "टेक्स्ट, चित्र जोड़ें या टेम्पलेट चुनें।"
-    },
-    as: {
-      noLayers: "আপোনাৰ ডিজাইনৰ লেয়াৰসমূহ ইয়াত দেখা যাব।",
-      noSelection: "কোনো উপাদান নিৰ্বাচিত হোৱা নাই",
-      placeholder: "আপোনাৰ ডিজাইন ইয়াত আৰম্ভ হয়",
-      helper: "লিখনি, ছবি যোগ কৰক বা টেমপ্লেট বাছনি কৰক।"
-    }
-  };
-
-  // -----------------------------------------
-  // CANVAS DIMENSIONS AND ZOOM
-  // -----------------------------------------
-
-  function getSize() {
-    return {
-      width: Number(canvas.dataset.width) || 1080,
-      height: Number(canvas.dataset.height) || 1080
-    };
-  }
-
-  function updateCanvasSize(width, height, record = true) {
-    width = Math.max(100, Math.min(4000, Number(width) || 1080));
-    height = Math.max(100, Math.min(4000, Number(height) || 1080));
-
-    canvas.dataset.width = width;
-    canvas.dataset.height = height;
-
-    canvas.style.width = width + "px";
-    canvas.style.height = height + "px";
-
-    if (el.dimensions) {
-      el.dimensions.textContent = `${width} × ${height}`;
-    }
-
-    fitCanvas();
-
-    if (record) saveHistory();
-  }
-
-  function fitCanvas() {
-    const { width, height } = getSize();
-
-    const viewport = canvas.closest(".canvas-viewport");
-
-    const availableWidth = Math.max(
-      180,
-      (viewport?.clientWidth || 600) - 50
-    );
-
-    const availableHeight = Math.max(
-      200,
-      Math.min(650, window.innerHeight * 0.65)
-    );
-
-    const fit = Math.min(
-      availableWidth / width,
-      availableHeight / height
-    );
-
-    const scale = fit * state.zoom;
-
-    canvas.style.transform = `scale(${scale})`;
-    canvas.style.transformOrigin = "top left";
-
-    wrapper.style.width = `${width * scale}px`;
-    wrapper.style.height = `${height * scale}px`;
-    wrapper.style.position = "relative";
-    wrapper.style.flex = "0 0 auto";
-
-    if (el.zoomLevel) {
-      el.zoomLevel.textContent =
-        Math.round(state.zoom * 100) + "%";
-    }
-  }
-
-  function changeZoom(amount) {
-    state.zoom = Math.max(
-      0.25,
-      Math.min(2, state.zoom + amount)
-    );
-    fitCanvas();
-  }
-
-  el.zoomIn?.addEventListener("click", () => changeZoom(0.1));
-  el.zoomOut?.addEventListener("click", () => changeZoom(-0.1));
-
-  el.zoomReset?.addEventListener("click", () => {
-    state.zoom = 1;
-    fitCanvas();
-  });
-
-  window.addEventListener("resize", fitCanvas);
-
-  // -----------------------------------------
-  // PLACEHOLDER
-  // -----------------------------------------
-
-  function updatePlaceholder() {
-    let placeholder = $("canvasPlaceholder");
-
-    if (canvas.querySelector(".design-element")) {
-      placeholder?.remove();
-      return;
-    }
-
-    if (!placeholder) {
-      placeholder = document.createElement("div");
-      placeholder.id = "canvasPlaceholder";
-
-      const t = translations[state.language];
-
-      placeholder.innerHTML = `
-        <span>✦</span>
-        <h3></h3>
-        <p></p>
-      `;
-
-      canvas.appendChild(placeholder);
-    }
-
-    const t = translations[state.language];
-
-    placeholder.querySelector("h3").textContent = t.placeholder;
-    placeholder.querySelector("p").textContent = t.helper;
-  }
-
-  // -----------------------------------------
-  // HISTORY: UNDO AND REDO
-  // -----------------------------------------
-
-  function saveHistory() {
-    if (state.restoring) return;
-
-    const snapshot = {
-      html: canvas.innerHTML,
-      background: canvas.style.background,
-      width: canvas.dataset.width,
-      height: canvas.dataset.height
-    };
-
-    const previous = state.history[state.historyIndex];
-
-    if (
-      previous &&
-      previous.html === snapshot.html &&
-      previous.background === snapshot.background &&
-      previous.width === snapshot.width &&
-      previous.height === snapshot.height
-    ) {
-      return;
-    }
-
-    state.history = state.history.slice(
-      0,
-      state.historyIndex + 1
-    );
-
-    state.history.push(snapshot);
-
-    if (state.history.length > 50) {
-      state.history.shift();
-    }
-
-    state.historyIndex = state.history.length - 1;
-
-    updateHistoryButtons();
-  }
-
-  function restoreHistory(index) {
-    if (index < 0 || index >= state.history.length) return;
-
-    state.restoring = true;
-
-    const snapshot = state.history[index];
-
-    canvas.innerHTML = snapshot.html;
-    canvas.style.background = snapshot.background;
-    canvas.dataset.width = snapshot.width;
-    canvas.dataset.height = snapshot.height;
-
-    canvas.style.width = snapshot.width + "px";
-    canvas.style.height = snapshot.height + "px";
-
-    state.selected = null;
-
-    canvas.querySelectorAll(".design-element").forEach(
-      attachElementEvents
-    );
-
-    state.historyIndex = index;
-    state.restoring = false;
-
-    updateCanvasSize(
-      snapshot.width,
-      snapshot.height,
-      false
-    );
-
-    updatePlaceholder();
-    refreshLayers();
-    updatePropertiesPanel();
-    updateHistoryButtons();
-  }
-
-  function updateHistoryButtons() {
-    if (el.undo) {
-      el.undo.disabled = state.historyIndex <= 0;
-    }
-
-    if (el.redo) {
-      el.redo.disabled =
-        state.historyIndex >= state.history.length - 1;
-    }
-  }
-
-  el.undo?.addEventListener("click", () => {
-    restoreHistory(state.historyIndex - 1);
-  });
-
-  el.redo?.addEventListener("click", () => {
-    restoreHistory(state.historyIndex + 1);
-  });
-
-  // -----------------------------------------
-  // ELEMENT CREATION
-  // -----------------------------------------
-
-  function createElement(type, options = {}) {
-    const item = document.createElement("div");
-
-    state.counter++;
-
-    item.className = `design-element design-${type}`;
-    item.dataset.type = type;
-    item.dataset.id = "element-" + state.counter;
-
-    item.style.position = "absolute";
-    item.style.left = (options.left ?? 80) + "px";
-    item.style.top = (options.top ?? 80) + "px";
-    item.style.zIndex = String(canvas.querySelectorAll(
-      ".design-element"
-    ).length + 1);
-
-    item.style.opacity = options.opacity ?? 1;
-    item.style.boxSizing = "border-box";
-
-    // TEXT
-    if (type === "text") {
-      item.textContent = options.text || "Your Text";
-
-      item.style.minWidth = "35px";
-      item.style.minHeight = "25px";
-      item.style.padding = "5px";
-      item.style.fontFamily = options.font || "Arial";
-      item.style.fontSize = (options.fontSize || 48) + "px";
-      item.style.fontWeight = options.fontWeight || "600";
-      item.style.color = options.color || "#111111";
-      item.style.textAlign = options.align || "left";
-      item.style.whiteSpace = "pre-wrap";
-      item.style.wordBreak = "break-word";
-      item.style.background = options.background || "transparent";
-
-      item.contentEditable = "true";
-      item.spellcheck = false;
-
-      item.addEventListener("input", () => {
-        if (state.selected === item && el.text) {
-          el.text.value = item.textContent;
-        }
-        refreshLayers();
-      });
-
-      item.addEventListener("keydown", event => {
-        event.stopPropagation();
-      });
-    }
-
-    // IMAGE
-    if (type === "image") {
-      item.style.width = (options.width || 300) + "px";
-      item.style.height = (options.height || 220) + "px";
-      item.style.overflow = "hidden";
-
-      const image = document.createElement("img");
-
-      image.src = options.src;
-      image.alt = "Design image";
-      image.draggable = false;
-
-      image.style.width = "100%";
-      image.style.height = "100%";
-      image.style.objectFit = "contain";
-      image.style.display = "block";
-
-      item.appendChild(image);
-    }
-
-    // RECTANGLE
-    if (type === "rectangle") {
-      item.style.width = (options.width || 180) + "px";
-      item.style.height = (options.height || 110) + "px";
-      item.style.background = options.color || "#6c63ff";
-    }
-
-    // CIRCLE
-    if (type === "circle") {
-      item.style.width = (options.width || 120) + "px";
-      item.style.height = (options.height || 120) + "px";
-      item.style.background = options.color || "#f59e0b";
-      item.style.borderRadius = "50%";
-    }
-
-    canvas.appendChild(item);
-
-    attachElementEvents(item);
-    updatePlaceholder();
-    selectElement(item);
-    refreshLayers();
-    saveHistory();
-
-    return item;
-  }
-
-  // -----------------------------------------
-  // DRAG AND DROP ELEMENTS
-  // -----------------------------------------
-
-  function attachElementEvents(item) {
-    item.addEventListener("pointerdown", event => {
-      if (event.button !== 0) return;
-
-      selectElement(item);
-
-      if (event.target.isContentEditable) return;
-
-      event.preventDefault();
-
-      const startX = event.clientX;
-      const startY = event.clientY;
-
-      const startLeft = parseFloat(item.style.left) || 0;
-      const startTop = parseFloat(item.style.top) || 0;
-
-      const scale =
-        canvas.getBoundingClientRect().width /
-        getSize().width || 1;
-
-      function move(moveEvent) {
-        const { width, height } = getSize();
-
-        const nextLeft = startLeft +
-          (moveEvent.clientX - startX) / scale;
-
-        const nextTop = startTop +
-          (moveEvent.clientY - startY) / scale;
-
-        const maxLeft = Math.max(
-          0,
-          width - item.offsetWidth
-        );
-
-        const maxTop = Math.max(
-          0,
-          height - item.offsetHeight
-        );
-
-        item.style.left =
-          Math.max(0, Math.min(maxLeft, nextLeft)) + "px";
-
-        item.style.top =
-          Math.max(0, Math.min(maxTop, nextTop)) + "px";
-      }
-
-      function finish() {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", finish);
-        saveHistory();
-      }
-
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", finish, { once: true });
-    });
-  }
-
-  function selectElement(item) {
-    if (state.selected) {
-      state.selected.classList.remove("selected");
-    }
-
-    state.selected = item || null;
-
-    if (item) {
-      item.classList.add("selected");
-    }
-
-    updatePropertiesPanel();
-    refreshLayers();
-  }
-
-  // -----------------------------------------
-  // ELEMENT PROPERTIES
-  // -----------------------------------------
-
-  function updatePropertiesPanel() {
-    const item = state.selected;
-
-    if (el.noSelection) {
-      el.noSelection.classList.toggle("hidden", !!item);
-    }
-
-    if (el.controls) {
-      el.controls.classList.toggle("hidden", !item);
-    }
-
-    if (!item) return;
-
-    const type = item.dataset.type;
-    const isText = type === "text";
-    const isShape = type === "rectangle" || type === "circle";
-
-    if (el.text) {
-      el.text.disabled = !isText;
-      el.text.value = isText ? item.textContent : "";
-    }
-
-    if (el.font) {
-      el.font.disabled = !isText;
-      if (isText) {
-        el.font.value = item.style.fontFamily || "Arial";
-      }
-    }
-
-    if (el.fontSize) {
-      el.fontSize.disabled = !isText;
-      if (isText) {
-        el.fontSize.value =
-          parseInt(item.style.fontSize, 10) || 48;
-      }
-    }
-
-    if (el.color) {
-      el.color.value = isText
-        ? toHex(item.style.color) || "#111111"
-        : isShape
-          ? toHex(item.style.backgroundColor) || "#6c63ff"
-          : "#111111";
-    }
-
-    if (el.elementBackground) {
-      el.elementBackground.value =
-        toHex(item.style.backgroundColor) || "#ffffff";
-    }
-
-    if (el.alignment) {
-      el.alignment.disabled = !isText;
-      if (isText) {
-        el.alignment.value = item.style.textAlign || "left";
-      }
-    }
-
-    if (el.opacity) {
-      el.opacity.value = Math.round(
-        Number(item.style.opacity || 1) * 100
-      );
-    }
-  }
-
-  function toHex(value) {
-    if (!value) return "";
-
-    if (value.startsWith("#")) return value;
-
-    const values = value.match(/\d+/g);
-
-    if (!values || values.length < 3) return "";
-
-    return "#" + values.slice(0, 3).map(number =>
-      Number(number).toString(16).padStart(2, "0")
-    ).join("");
-  }
-
-  function recordAfterChange() {
-    clearTimeout(recordAfterChange.timer);
-    recordAfterChange.timer = setTimeout(saveHistory, 300);
-  }
-
-  el.text?.addEventListener("input", () => {
-    if (state.selected?.dataset.type !== "text") return;
-
-    state.selected.textContent = el.text.value;
-    refreshLayers();
-    recordAfterChange();
-  });
-
-  el.font?.addEventListener("change", () => {
-    if (state.selected?.dataset.type !== "text") return;
-
-    state.selected.style.fontFamily = el.font.value;
-    saveHistory();
-  });
-
-  el.fontSize?.addEventListener("input", () => {
-    if (state.selected?.dataset.type !== "text") return;
-
-    const size = Math.max(8, Math.min(300, Number(el.fontSize.value) || 48));
-
-    state.selected.style.fontSize = size + "px";
-    recordAfterChange();
-  });
-
-  el.color?.addEventListener("input", () => {
-    if (!state.selected) return;
-
-    if (state.selected.dataset.type === "text") {
-      state.selected.style.color = el.color.value;
-    } else if (
-      ["rectangle", "circle"].includes(state.selected.dataset.type)
-    ) {
-      state.selected.style.background = el.color.value;
-    }
-
-    recordAfterChange();
-  });
-
-  el.elementBackground?.addEventListener("input", () => {
-    if (!state.selected) return;
-
-    state.selected.style.background = el.elementBackground.value;
-    recordAfterChange();
-  });
-
-  el.alignment?.addEventListener("change", () => {
-    if (state.selected?.dataset.type !== "text") return;
-
-    state.selected.style.textAlign = el.alignment.value;
-    saveHistory();
-  });
-
-  el.opacity?.addEventListener("input", () => {
-    if (!state.selected) return;
-
-    state.selected.style.opacity =
-      Number(el.opacity.value) / 100;
-
-    recordAfterChange();
-  });
-
-  // -----------------------------------------
-  // ADD ELEMENT BUTTONS
-  // -----------------------------------------
-
-  el.addText?.addEventListener("click", () => {
-    createElement("text");
-  });
-
-  el.addRect?.addEventListener("click", () => {
-    createElement("rectangle");
-  });
-
-  el.addCircle?.addEventListener("click", () => {
-    createElement("circle");
-  });
-
-  // -----------------------------------------
-  // IMAGE UPLOAD
-  // -----------------------------------------
-
-  el.imageUpload?.addEventListener("change", event => {
-    const file = event.target.files?.[0];
-
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      alert("Please select a valid image file.");
-      return;
-    }
-
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      createElement("image", {
-        src: reader.result,
-        width: 300,
-        height: 220
-      });
-    };
-
-    reader.readAsDataURL(file);
-    event.target.value = "";
-  });
-
-  // -----------------------------------------
-  // DELETE AND DUPLICATE
-  // -----------------------------------------
-
-  function deleteSelected() {
-    if (!state.selected) return;
-
-    state.selected.remove();
-    state.selected = null;
-
-    updatePlaceholder();
-    updatePropertiesPanel();
-    refreshLayers();
-    saveHistory();
-  }
-
-  function duplicateSelected() {
-    if (!state.selected) return;
-
-    const original = state.selected;
-    const clone = original.cloneNode(true);
-
-    state.counter++;
-    clone.dataset.id = "element-" + state.counter;
-
-    clone.style.left =
-      (parseFloat(original.style.left) + 25) + "px";
-
-    clone.style.top =
-      (parseFloat(original.style.top) + 25) + "px";
-
-    clone.classList.remove("selected");
-
-    canvas.appendChild(clone);
-    attachElementEvents(clone);
-    selectElement(clone);
-
-    saveHistory();
-  }
-
-  el.delete?.addEventListener("click", deleteSelected);
-  el.duplicate?.addEventListener("click", duplicateSelected);
-
-  // -----------------------------------------
-  // LAYER ORDER
-  // -----------------------------------------
-
-  function changeLayer(direction) {
-    const item = state.selected;
-    if (!item) return;
-
-    const elements = [
-      ...canvas.querySelectorAll(".design-element")
-    ];
-
-    const index = elements.indexOf(item);
-    const next = index + direction;
-
-    if (next < 0 || next >= elements.length) return;
-
-    if (direction > 0) {
-      canvas.insertBefore(item, elements[next].nextSibling);
-    } else {
-      canvas.insertBefore(item, elements[next]);
-    }
-
-    elements.forEach((element, i) => {
-      element.style.zIndex = i + 1;
-    });
-
-    refreshLayers();
-    saveHistory();
-  }
-
-  el.forward?.addEventListener("click", () => changeLayer(1));
-  el.backward?.addEventListener("click", () => changeLayer(-1));
-
-  // -----------------------------------------
-  // LAYERS PANEL
-  // -----------------------------------------
-
-  function refreshLayers() {
-    if (!el.layers) return;
-
-    el.layers.innerHTML = "";
-
-    const items = [
-      ...canvas.querySelectorAll(".design-element")
-    ].reverse();
-
-    if (!items.length) {
-      const message = document.createElement("p");
-      message.className = "helper-text";
-      message.textContent =
-        translations[state.language].noLayers;
-
-      el.layers.appendChild(message);
-      return;
-    }
-
-    items.forEach(item => {
-      const button = document.createElement("button");
-
-      button.type = "button";
-      button.className = "layer-item";
-
-      const name =
-        item.dataset.type === "text"
-          ? item.textContent.trim().slice(0, 25) || "Text"
-          : item.dataset.type;
-
-      button.textContent = name;
-
-      if (item === state.selected) {
-        button.classList.add("active");
-      }
-
-      button.addEventListener("click", () => {
-        selectElement(item);
-      });
-
-      el.layers.appendChild(button);
-    });
-  }
-
-  // -----------------------------------------
-  // CANVAS FORMAT AND CUSTOM SIZE
-  // -----------------------------------------
-
-  el.format?.addEventListener("change", () => {
-    const value = el.format.value;
-
-    if (value === "custom") {
-      el.custom?.classList.remove("hidden");
-      return;
-    }
-
-    el.custom?.classList.add("hidden");
-
-    if (presets[value]) {
-      updateCanvasSize(...presets[value]);
-    }
-  });
-
-  el.applySize?.addEventListener("click", () => {
-    updateCanvasSize(el.width.value, el.height.value);
-  });
-
-  // -----------------------------------------
-  // BACKGROUND COLOUR AND GRADIENT
-  // -----------------------------------------
-
-  el.background?.addEventListener("input", () => {
-    canvas.style.background = el.background.value;
-    recordAfterChange();
-  });
-
-  el.gradient?.addEventListener("change", () => {
-    const value = el.gradient.value;
-
-    if (value && gradients[value]) {
-      canvas.style.background = gradients[value];
-    } else {
-      canvas.style.background =
-        el.background?.value || "#ffffff";
-    }
-
-    saveHistory();
-  });
-
-  // -----------------------------------------
-  // TEMPLATES
-  // -----------------------------------------
-
-  const templates = {
-    business: {
-      background: "#fff7ed",
-      title: "SPECIAL OFFER",
-      subtitle: "Grow your business with us",
-      color: "#9a3412",
-      accent: "#f97316"
-    },
-
-    quote: {
-      background: "#1e1b4b",
-      title: "“Believe in yourself.”",
-      subtitle: "Every day is a new beginning.",
-      color: "#ffffff",
-      accent: "#facc15"
-    },
-
-    birthday: {
-      background: "#fff1f2",
-      title: "HAPPY BIRTHDAY!",
-      subtitle: "Wishing you a wonderful day",
-      color: "#9d174d",
-      accent: "#ec4899"
-    },
-
-    minimal: {
-      background: "#f8fafc",
-      title: "MAKE IT SIMPLE.",
-      subtitle: "Less, but better.",
-      color: "#0f172a",
-      accent: "#0f172a"
-    }
-  };
-
-  function applyTemplate(name) {
-    const template = templates[name];
-    if (!template) return;
-
-    canvas.querySelectorAll(".design-element").forEach(
-      item => item.remove()
-    );
-
-    state.selected = null;
-    canvas.style.background = template.background;
-
-    const { width, height } = getSize();
-
-    createElement("rectangle", {
-      left: width * 0.08,
-      top: height * 0.12,
-      width: width * 0.84,
-      height: height * 0.76,
-      color: "transparent"
-    }).style.border = `3px solid ${template.accent}`;
-
-    createElement("text", {
-      left: width * 0.13,
-      top: height * 0.36,
-      text: template.title,
-      fontSize: Math.max(28, width * 0.065),
-      color: template.color,
-      fontWeight: "bold"
-    });
-
-    createElement("text", {
-      left: width * 0.14,
-      top: height * 0.54,
-      text: template.subtitle,
-      fontSize: Math.max(18, width * 0.028),
-      color: template.color
-    });
-
-    updatePlaceholder();
-    saveHistory();
-  }
-
-  document.querySelectorAll("[data-template]").forEach(button => {
-    button.addEventListener("click", () => {
-      applyTemplate(button.dataset.template);
-    });
-  });
-
-  // -----------------------------------------
-  // DOWNLOAD PNG / JPG
-  // -----------------------------------------
-
-  function downloadDesign(format = "png") {
-    if (typeof window.html2canvas !== "function") {
-      alert("Image export library did not load. Please refresh the page.");
-      return;
-    }
-
-    const selected = state.selected;
-    const oldTransform = canvas.style.transform;
-
-    if (selected) selected.classList.remove("selected");
-
-    canvas.style.transform = "none";
-
-    const { width, height } = getSize();
-
-    window.html2canvas(canvas, {
-      backgroundColor: null,
-      scale: 1,
-      width,
-      height,
-      useCORS: true,
-      allowTaint: false,
-      logging: false
-    })
-    .then(output => {
-      const isJpg = format === "jpg";
-
-      const link = document.createElement("a");
-
-      link.download =
-        `bidyutscreations-design-${Date.now()}.${isJpg ? "jpg" : "png"}`;
-
-      link.href = output.toDataURL(
-        isJpg ? "image/jpeg" : "image/png",
-        0.95
+      const ratio = Math.min(
+        maxWidth / image.width,
+        maxHeight / image.height,
+        1
       );
 
-      link.click();
-    })
-    .catch(error => {
-      console.error("Download error:", error);
-      alert("Unable to download. Please try again.");
-    })
-    .finally(() => {
-      canvas.style.transform = oldTransform;
+      const width = image.width * ratio;
+      const height = image.height * ratio;
 
-      if (selected) selected.classList.add("selected");
+      element.style.width = width + "px";
+      element.style.height = height + "px";
+      element.style.left = (canvas.clientWidth - width) / 2 + "px";
+      element.style.top = (canvas.clientHeight - height) / 2 + "px";
+      element.style.opacity = "1";
+      element.style.zIndex = elements.length + 1;
 
-      fitCanvas();
-    });
+      const img = document.createElement("img");
+
+      img.src = e.target.result;
+      img.alt = "Uploaded image";
+      img.className = "design-image";
+      img.draggable = false;
+      img.style.width = "100%";
+      img.style.height = "100%";
+      img.style.display = "block";
+
+      element.appendChild(img);
+
+      canvas.appendChild(element);
+      elements.push(element);
+
+      attachElementEvents(element);
+      selectElement(element);
+
+      updatePlaceholder();
+      updateLayers();
+      saveHistory();
+    };
+
+    image.onerror = () => alert("Could not load this image.");
+
+    image.src = e.target.result;
+  };
+
+  reader.readAsDataURL(file);
+  this.value = "";
+});
+
+/* =========================================
+   ELEMENT SELECTION AND DRAGGING
+========================================= */
+
+function attachElementEvents(element) {
+  element.addEventListener("pointerdown", function(event) {
+    if (event.button !== 0) return;
+
+    event.preventDefault();
+
+    selectElement(element);
+
+    const canvasRect = canvas.getBoundingClientRect();
+
+    const currentX = parseFloat(element.style.left) || 0;
+    const currentY = parseFloat(element.style.top) || 0;
+
+    dragData = {
+      element,
+      startX: event.clientX,
+      startY: event.clientY,
+      originalX: currentX,
+      originalY: currentY,
+      moved: false,
+      scaleX: canvasRect.width / canvas.clientWidth,
+      scaleY: canvasRect.height / canvas.clientHeight
+    };
+
+    element.setPointerCapture(event.pointerId);
+  });
+}
+
+document.addEventListener("pointermove", function(event) {
+  if (!dragData) return;
+
+  const dx = (event.clientX - dragData.startX) / dragData.scaleX;
+  const dy = (event.clientY - dragData.startY) / dragData.scaleY;
+
+  if (Math.abs(dx) + Math.abs(dy) > 2) {
+    dragData.moved = true;
   }
 
-  el.download?.addEventListener("click", () => {
-    downloadDesign("png");
-  });
+  const element = dragData.element;
 
-  // -----------------------------------------
-  // LANGUAGE SELECTION
-  // -----------------------------------------
+  const maxX = Math.max(0, canvas.clientWidth - element.offsetWidth);
+  const maxY = Math.max(0, canvas.clientHeight - element.offsetHeight);
 
-  function changeLanguage(language) {
-    state.language =
-      translations[language] ? language : "en";
-
-    updatePlaceholder();
-    refreshLayers();
-
-    if (el.noSelection && !state.selected) {
-      const paragraph = el.noSelection.querySelector("p");
-
-      if (paragraph) {
-        paragraph.textContent =
-          translations[state.language].noSelection;
-      }
-    }
-  }
-
-  el.language?.addEventListener("change", () => {
-    changeLanguage(el.language.value);
-  });
-
-  changeLanguage(el.language?.value || "en");
-
-  // -----------------------------------------
-  // DARK MODE
-  // -----------------------------------------
-
-  el.theme?.addEventListener("click", () => {
-    document.body.classList.toggle("dark-theme");
-
-    const dark = document.body.classList.contains("dark-theme");
-
-    el.theme.textContent = dark ? "☀️" : "🌙";
-  });
-
-  // -----------------------------------------
-  // CANVAS DESELECTION
-  // -----------------------------------------
-
-  canvas.addEventListener("pointerdown", event => {
-    if (event.target === canvas) {
-      selectElement(null);
-    }
-  });
-
-  // -----------------------------------------
-  // KEYBOARD SHORTCUTS
-  // -----------------------------------------
-
-  document.addEventListener("keydown", event => {
-    const target = document.activeElement;
-
-    const editing =
-      target?.tagName === "INPUT" ||
-      target?.tagName === "TEXTAREA" ||
-      target?.isContentEditable;
-
-    if (editing) return;
-
-    if (event.key === "Delete" || event.key === "Backspace") {
-      deleteSelected();
-    }
-
-    if (event.ctrlKey || event.metaKey) {
-      if (event.key.toLowerCase() === "z") {
-        event.preventDefault();
-
-        restoreHistory(
-          state.historyIndex + (event.shiftKey ? 1 : -1)
-        );
-      }
-
-      if (event.key.toLowerCase() === "d") {
-        event.preventDefault();
-        duplicateSelected();
-      }
-    }
-  });
-
-  // -----------------------------------------
-  // INITIALISE APPLICATION
-  // -----------------------------------------
-
-  canvas.dataset.width = canvas.dataset.width || "1080";
-  canvas.dataset.height = canvas.dataset.height || "1080";
-
-  canvas.style.position = "relative";
-  canvas.style.overflow = "hidden";
-  canvas.style.background = "#ffffff";
-
-  updateCanvasSize(1080, 1080, false);
-  updatePlaceholder();
-  refreshLayers();
-  updatePropertiesPanel();
-
-  saveHistory();
-  fitCanvas();
-
-  console.log(
-    "Social Media Post Maker successfully initialised."
+  const newX = Math.min(
+    maxX,
+    Math.max(0, dragData.originalX + dx)
   );
 
-})();
+  const newY = Math.min(
+    maxY,
+    Math.max(0, dragData.originalY + dy)
+  );
+
+  element.style.left = newX + "px";
+  element.style.top = newY + "px";
+});
+
+document.addEventListener("pointerup", function() {
+  if (!dragData) return;
+
+  if (dragData.moved) {
+    saveHistory();
+  }
+
+  dragData = null;
+});
+
+/* =========================================
+   SELECT ELEMENT
+========================================= */
+
+function selectElement(element) {
+  if (selectedElement) {
+    selectedElement.classList.remove("selected");
+  }
+
+  selectedElement = element;
+
+  if (selectedElement) {
+    selectedElement.classList.add("selected");
+  }
+
+  updateProperties();
+  updateLayers();
+}
+
+canvas.addEventListener("pointerdown", function(event) {
+  if (event.target === canvas || event.target === placeholder) {
+    if (selectedElement) {
+      selectedElement.classList.remove("selected");
+    }
+
+    selectedElement = null;
+    updateProperties();
+    updateLayers();
+  }
+});
+
+/* =========================================
+   PROPERTIES PANEL
+========================================= */
+
+function updateProperties() {
+  if (!selectedElement) {
+    elementsPanel.classList.add("hidden");
+    noSelection.classList.remove("hidden");
+    return;
+  }
+
+  elementsPanel.classList.remove("hidden");
+  noSelection.classList.add("hidden");
+
+  const isText = selectedElement.dataset.type === "text";
+  const isImage = selectedElement.dataset.type === "image";
+  const isShape = selectedElement.dataset.type === "shape";
+
+  $("elementText").parentElement.style.display = isText ? "" : "none";
+
+  $("fontFamily").parentElement.style.display = isText ? "" : "none";
+  $("fontSize").parentElement.style.display = isText ? "" : "none";
+
+  $("textColor").parentElement.style.display =
+    isText || isShape ? "" : "none";
+
+  $("elementBackground").parentElement.style.display =
+    isText || isShape ? "" : "none";
+
+  $("textAlign").parentElement.style.display = isText ? "" : "none";
+
+  $("elementText").value = isText
+    ? selectedElement.textContent
+    : "";
+
+  $("fontFamily").value =
+    selectedElement.style.fontFamily.replaceAll('"', "") || "Arial";
+
+  $("fontSize").value =
+    parseInt(selectedElement.style.fontSize) || 28;
+
+  $("textColor").value = rgbToHex(
+    isText
+      ? selectedElement.style.color
+      : selectedElement.style.backgroundColor
+  );
+
+  $("elementBackground").value = rgbToHex(
+    selectedElement.style.backgroundColor
+  );
+
+  $("textAlign").value =
+    selectedElement.style.textAlign || "center";
+
+  $("elementOpacity").value =
+    selectedElement.style.opacity || "1";
+}
+
+function rgbToHex(color) {
+  if (!color || color === "transparent") return "#ffffff";
+
+  if (color.startsWith("#")) return color;
+
+  const values = color.match(/\d+/g);
+
+  if (!values || values.length < 3) return "#ffffff";
+
+  return "#" + values.slice(0, 3)
+    .map(value => Number(value).toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function updateSelectedStyle() {
+  if (!selectedElement) return;
+
+  const isText = selectedElement.dataset.type === "text";
+  const isShape = selectedElement.dataset.type === "shape";
+
+  if (isText) {
+    selectedElement.style.fontFamily = $("fontFamily").value;
+    selectedElement.style.fontSize = $("fontSize").value + "px";
+    selectedElement.style.color = $("textColor").value;
+    selectedElement.style.backgroundColor = $("elementBackground").value;
+    selectedElement.style.textAlign = $("textAlign").value;
+  }
+
+  if (isShape) {
+    selectedElement.style.backgroundColor = $("textColor").value;
+  }
+
+  selectedElement.style.opacity = $("elementOpacity").value;
+
+  updateLayers();
+}
+
+function savePropertyHistory() {
+  clearTimeout(historyTimer);
+
+  historyTimer = setTimeout(() => {
+    saveHistory();
+  }, 400);
+}
+
+$("elementText").addEventListener("input", function() {
+  if (!selectedElement || selectedElement.dataset.type !== "text") return;
+
+  selectedElement.textContent = this.value;
+  savePropertyHistory();
+  updateLayers();
+});
+
+["fontFamily", "fontSize", "textColor", "elementBackground",
+ "textAlign", "elementOpacity"].forEach(id => {
+  $(id).addEventListener("input", function() {
+    updateSelectedStyle();
+    savePropertyHistory();
+  });
+
+  $(id).addEventListener("change", function() {
+    updateSelectedStyle();
+    saveHistory();
+  });
+});
+
+/* =========================================
+   DUPLICATE AND DELETE
+========================================= */
+
+$("duplicateBtn").addEventListener("click", function() {
+  if (!selectedElement) return;
+
+  const original = selectedElement;
+  const clone = original.cloneNode(true);
+
+  elementCounter++;
+
+  clone.id = "element-" + elementCounter;
+  clone.classList.remove("selected");
+
+  clone.style.left =
+    (parseFloat(original.style.left) + 20) + "px";
+
+  clone.style.top =
+    (parseFloat(original.style.top) + 20) + "px";
+
+  clone.style.zIndex = elements.length + 1;
+
+  canvas.appendChild(clone);
+  elements.push(clone);
+
+  attachElementEvents(clone);
+  selectElement(clone);
+
+  updateLayers();
+  saveHistory();
+});
+
+$("deleteBtn").addEventListener("click", deleteSelected);
+
+function deleteSelected() {
+  if (!selectedElement) return;
+
+  selectedElement.remove();
+
+  elements = elements.filter(
+    element => element !== selectedElement
+  );
+
+  selectedElement = null;
+
+  updateProperties();
+  updateLayers();
+  updatePlaceholder();
+
+  saveHistory();
+}
+
+/* =========================================
+   LAYER ARRANGEMENT
+========================================= */
+
+function arrangeElement(direction) {
+  if (!selectedElement) return;
+
+  const current = parseInt(selectedElement.style.zIndex) || 1;
+
+  if (direction === "forward") {
+    selectedElement.style.zIndex = current + 1;
+  } else {
+    selectedElement.style.zIndex = Math.max(1, current - 1);
+  }
+
+  updateLayers();
+  saveHistory();
+}
+
+$("bringForward").addEventListener("click", () => {
+  arrangeElement("forward");
+});
+
+$("sendBackward").addEventListener("click", () => {
+  arrangeElement("backward");
+});
+
+function updateLayers() {
+  layersList.innerHTML = "";
+
+  if (!elements.length) {
+    layersList.innerHTML =
+      '<p class="no-layers">Your design layers will appear here.</p>';
+    return;
+  }
+
+  [...elements].reverse().forEach(element => {
+    const item = document.createElement("div");
+
+    item.className = "layer-item";
+
+    if (element === selectedElement) {
+      item.classList.add("active");
+    }
+
+    const icon = document.createElement("b");
+    const name = document.createElement("span");
+
+    const type = element.dataset.type;
+
+    icon.textContent =
+      type === "text" ? "T" :
+      type === "image" ? "▧" :
+      element.dataset.shape === "circle" ? "●" : "▰";
+
+    name.textContent =
+      type === "text"
+        ? element.textContent.slice(0, 25) || "Text"
+        : type === "image"
+          ? "Uploaded image"
+          : element.dataset.shape;
+
+    item.appendChild(icon);
+    item.appendChild(name);
+
+    item.addEventListener("click", () => {
+      selectElement(element);
+    });
+
+    layersList.appendChild(item);
+  });
+}
+
+/* =========================================
+   BACKGROUND COLOUR AND GRADIENT
+========================================= */
+
+$("backgroundColor").addEventListener("input", function() {
+  canvas.style.background = this.value;
+  $("backgroundGradient").value = "";
+});
+
+$("backgroundColor").addEventListener("change", saveHistory);
+
+const gradients = {
+  sunset: "linear-gradient(135deg, #ff9966, #ff5e62)",
+  ocean: "linear-gradient(135deg, #2193b0, #6dd5ed)",
+  purple: "linear-gradient(135deg, #667eea, #764ba2)",
+  forest: "linear-gradient(135deg, #134e5e, #71b280)",
+  peach: "linear-gradient(135deg, #f6d365, #fda085)"
+};
+
+$("backgroundGradient").addEventListener("change", function() {
+  const value = this.value;
+
+  if (value && gradients[value]) {
+    canvas.style.background = gradients[value];
+  } else {
+    canvas.style.background = $("backgroundColor").value;
+  }
+
+  saveHistory();
+});
+
+/* =========================================
+   CANVAS SIZE OPTIONS
+========================================= */
+
+$("formatSelect").addEventListener("change", function() {
+  if (this.value === "custom") {
+    $("customSize").classList.remove("hidden");
+    return;
+  }
+
+  $("customSize").classList.add("hidden");
+
+  const dimensions = this.value.split("x");
+
+  canvasWidth = Number(dimensions[0]);
+  canvasHeight = Number(dimensions[1]);
+
+  updateCanvasSize();
+  saveHistory();
+});
+
+$("applySize").addEventListener("click", function() {
+  const width = Number($("canvasWidth").value);
+  const height = Number($("canvasHeight").value);
+
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 100 || height < 100 ||
+    width > 3000 || height > 3000
+  ) {
+    alert("Please enter a width and height between 100 and 3000 pixels.");
+    return;
+  }
+
+  canvasWidth = width;
+  canvasHeight = height;
+
+  updateCanvasSize();
+  saveHistory();
+});
+
+/* =========================================
+   ZOOM
+========================================= */
+
+$("zoomIn").addEventListener("click", function() {
+  zoom = Math.min(2, zoom + 0.1);
+  updateZoom();
+});
+
+$("zoomOut").addEventListener("click", function() {
+  zoom = Math.max(0.3, zoom - 0.1);
+  updateZoom();
+});
+
+$("resetZoom").addEventListener("click", function() {
+  zoom = 1;
+  updateZoom();
+});
+
+/* =========================================
+   TEMPLATES
+========================================= */
+
+function clearDesign() {
+  elements.forEach(element => element.remove());
+
+  elements = [];
+  selectedElement = null;
+
+  updateProperties();
+  updateLayers();
+  updatePlaceholder();
+
+  canvas.style.background = "#ffffff";
+}
+
+function createTemplate(type) {
+  clearDesign();
+
+  if (type === "business") {
+    canvas.style.background =
+      "linear-gradient(135deg, #151b36, #6651d9)";
+
+    addText("SPECIAL OFFER", {
+      y: canvas.clientHeight * 0.20,
+      size: 24,
+      color: "#f9d976",
+      weight: "700"
+    });
+
+    addText("BIG SALE", {
+      y: canvas.clientHeight * 0.34,
+      size: 60,
+      color: "#ffffff",
+      weight: "800"
+    });
+
+    addText("UP TO 50% OFF", {
+      y: canvas.clientHeight * 0.54,
+      size: 32,
+      color: "#ffffff"
+    });
+
+    addText("SHOP NOW", {
+      y: canvas.clientHeight * 0.72,
+      size: 20,
+      color: "#151b36",
+      background: "#f9d976",
+      padding: "12px"
+    });
+  }
+
+  if (type === "quote") {
+    canvas.style.background =
+      "linear-gradient(135deg, #e88a69, #b34e76)";
+
+    addText("“", {
+      y: canvas.clientHeight * 0.16,
+      size: 85,
+      color: "#ffe2d6",
+      font: "Georgia"
+    });
+
+    addText("DREAM BIG.\nWORK HARD.\nSTAY HUMBLE.", {
+      y: canvas.clientHeight * 0.36,
+      size: 37,
+      color: "#ffffff",
+      font: "Georgia",
+      weight: "700"
+    });
+
+    addText("YOUR DAILY INSPIRATION", {
+      y: canvas.clientHeight * 0.75,
+      size: 14,
+      color: "#ffe2d6"
+    });
+  }
+
+  if (type === "birthday") {
+    canvas.style.background =
+      "linear-gradient(135deg, #ffe6a8, #f4a9d2)";
+
+    addText("IT'S YOUR DAY!", {
+      y: canvas.clientHeight * 0.20,
+      size: 26,
+      color: "#7044a5"
+    });
+
+    addText("HAPPY\nBIRTHDAY!", {
+      y: canvas.clientHeight * 0.36,
+      size: 55,
+      color: "#5633a8",
+      weight: "800"
+    });
+
+    addText("WISHING YOU JOY & HAPPINESS", {
+      y: canvas.clientHeight * 0.72,
+      size: 15,
+      color: "#7044a5"
+    });
+  }
+
+  if (type === "minimal") {
+    canvas.style.background = "#e8edf1";
+
+    addText("HELLO THERE.", {
+      y: canvas.clientHeight * 0.34,
+      size: 55,
+      color: "#25263c",
+      weight: "800"
+    });
+
+    addText("A LITTLE SPACE FOR BIG IDEAS.", {
+      y: canvas.clientHeight * 0.50,
+      size: 17,
+      color: "#65687c"
+    });
+
+    addText("CREATED WITH LOVE", {
+      y: canvas.clientHeight * 0.75,
+      size: 12,
+      color: "#6957e8"
+    });
+  }
+
+  if (selectedElement) {
+    selectedElement.classList.remove("selected");
+  }
+
+  selectedElement = null;
+
+  updateProperties();
+  updateLayers();
+  updatePlaceholder();
+
+  saveHistory();
+}
+
+document.querySelectorAll("[data-template]").forEach(button => {
+  button.addEventListener("click", function() {
+    createTemplate(this.dataset.template);
+  });
+});
+
+/* =========================================
+   DOWNLOAD PNG
+========================================= */
+
+$("downloadBtn").addEventListener("click", async function() {
+  if (typeof html2canvas !== "function") {
+    alert("The download library could not load. Please check your internet connection and reload the page.");
+    return;
+  }
+
+  const button = this;
+  const oldText = button.innerHTML;
+
+  button.disabled = true;
+  button.textContent = "Preparing...";
+
+  if (selectedElement) {
+    selectedElement.classList.remove("selected");
+  }
+
+  try {
+    const output = await html2canvas(canvas, {
+      backgroundColor: null,
+      scale: 1 / displayScale,
+      useCORS: true,
+      logging: false
+    });
+
+    const link = document.createElement("a");
+
+    link.download = "bidyutscreations-social-post.png";
+    link.href = output.toDataURL("image/png");
+
+    link.click();
+
+  } catch (error) {
+    console.error("Download error:", error);
+    alert("Unable to download the design. Please try again.");
+  } finally {
+    if (selectedElement) {
+      selectedElement.classList.add("selected");
+    }
+
+    button.disabled = false;
+    button.innerHTML = oldText;
+  }
+});
+
+/* =========================================
+   DARK MODE
+========================================= */
+
+$("themeToggle").addEventListener("click", function() {
+  document.body.classList.toggle("dark-theme");
+
+  this.textContent =
+    document.body.classList.contains("dark-theme") ? "☀" : "☾";
+});
+
+/* =========================================
+   KEYBOARD SHORTCUTS
+========================================= */
+
+document.addEventListener("keydown", function(event) {
+  const tag = document.activeElement.tagName;
+
+  const editing =
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    document.activeElement.isContentEditable;
+
+  if (editing) return;
+
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+    event.preventDefault();
+    undo();
+  }
+
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+    event.preventDefault();
+    redo();
+  }
+
+  if (event.key === "Delete" || event.key === "Backspace") {
+    deleteSelected();
+  }
+
+  if (event.key === "Escape" && selectedElement) {
+    selectedElement.classList.remove("selected");
+    selectedElement = null;
+    updateProperties();
+    updateLayers();
+  }
+});
+
+/* =========================================
+   INITIALISE EDITOR
+========================================= */
+
+updateCanvasSize();
+updatePlaceholder();
+updateLayers();
+updateProperties();
+
+saveHistory();
+
+console.log("Social Media Post Maker loaded successfully.");
